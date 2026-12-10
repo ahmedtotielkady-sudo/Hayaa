@@ -291,7 +291,9 @@ class _SignupViewBody extends State<SignupViewBody>{
                            fieldIcon: const Icon(Icons.lock_outline),
                            fielldRatio: 0.8,
                            hintText: "كلمة المرور",
-                           onSaved: (value) { password = value ?? ''; },
+                           obscureText: true,
+                           obscureText: true,
+                        onSaved: (value) { password = value ?? ''; },
                          ),
                          SizedBox(height: 30),
                          GradiantButton(
