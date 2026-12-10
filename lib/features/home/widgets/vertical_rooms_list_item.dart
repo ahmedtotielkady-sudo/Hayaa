@@ -34,9 +34,9 @@ class VerticalRoomsListItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final path = roomModel.photo;
-    final ImageProvider image = path.isNotEmpty && File(path).existsSync()
-        ? FileImage(File(path))
-        : const AssetImage('assets/images/room.png');
+    final ImageProvider<Object> image = path.isNotEmpty && File(path).existsSync()
+        ? FileImage(File(path)) as ImageProvider<Object>
+        : const AssetImage('assets/images/room.png') as ImageProvider<Object>;
     return Padding(padding: const EdgeInsets.all(6), child: GestureDetector(
       onTap: () => _openRoom(context),
       child: Container(
