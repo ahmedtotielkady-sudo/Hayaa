@@ -94,12 +94,6 @@ class LocalStore {
     return base64UrlEncode(bytes).replaceAll('=', '');
   }
 
-  String _newSalt() {
-    final random = Random.secure();
-    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
-    return base64UrlEncode(bytes).replaceAll('=', '');
-  }
-
   String _passwordHash(String password) {
     return BCrypt.hashpw(password, BCrypt.gensalt());
   }
