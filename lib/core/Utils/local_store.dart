@@ -71,6 +71,63 @@ class LocalStore {
           )
         ''');
         await db.execute('''
+          CREATE TABLE chat_messages (
+            message_id TEXT PRIMARY KEY,
+            room_id TEXT NOT NULL,
+            sender_uid TEXT NOT NULL,
+            message_text TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(room_id) REFERENCES rooms(room_id) ON DELETE CASCADE,
+            FOREIGN KEY(sender_uid) REFERENCES users(uid) ON DELETE CASCADE
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE gifts (
+            gift_id TEXT PRIMARY KEY,
+            name TEXT NOT NULL,
+            price_coins INTEGER NOT NULL DEFAULT 0,
+            asset_path TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE user_gifts (
+            user_uid TEXT NOT NULL,
+            gift_id TEXT NOT NULL,
+            quantity INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(user_uid, gift_id),
+            FOREIGN KEY(user_uid) REFERENCES users(uid) ON DELETE CASCADE,
+            FOREIGN KEY(gift_id) REFERENCES gifts(gift_id) ON DELETE CASCADE
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE agencies (
+            agency_id TEXT PRIMARY KEY,
+            owner_uid TEXT NOT NULL,
+            name TEXT NOT NULL,
+            balance_coins INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(owner_uid) REFERENCES users(uid) ON DELETE CASCADE
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE notifications (
+            notification_id TEXT PRIMARY KEY,
+            user_uid TEXT NOT NULL,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL,
+            is_read INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(user_uid) REFERENCES users(uid) ON DELETE CASCADE
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE app_settings (
+            setting_key TEXT PRIMARY KEY,
+            setting_value TEXT NOT NULL
+          )
+        ''');
+        await db.execute('''
           CREATE TABLE app_session (
             session_key TEXT PRIMARY KEY,
             user_uid TEXT NOT NULL,
@@ -79,6 +136,8 @@ class LocalStore {
           )
         ''');
         await db.execute('CREATE INDEX idx_rooms_owner ON rooms(owner_uid)');
+        await db.execute('CREATE INDEX idx_chat_room_time ON chat_messages(room_id, created_at)');
+        await db.execute('CREATE INDEX idx_notifications_user ON notifications(user_uid, is_read)');
         await db.execute('CREATE INDEX idx_room_members_user ON room_members(user_uid)');
       },
       onConfigure: (db) async {
