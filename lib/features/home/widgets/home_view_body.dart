@@ -110,7 +110,7 @@ class _HomeViewBodyState extends State<HomeViewBody> {
               await LocalStore.instance.joinRoom(userModel.myroom, _uid, role: 'owner');
               if (!mounted) return;
               Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => RoomView(userModel.myroom, true, userModel.name, _uid),
+                builder: (_) => RoomView(userModel.myroom, true, _uid, userModel.name),
               ));
             },
             icon: Icon(
