@@ -6,11 +6,32 @@ allprojects {
 }
 
 rootProject.buildDir = "../build"
+
 subprojects {
     project.buildDir = "${rootProject.buildDir}/${project.name}"
 }
+
 subprojects {
     project.evaluationDependsOn(":app")
+}
+
+// Compatibility for older Flutter plugins that declare package only in
+// AndroidManifest.xml and do not yet define the required AGP namespace.
+subprojects {
+    afterEvaluate { project ->
+        if (project.plugins.hasPlugin("com.android.library")) {
+            def androidExtension = project.extensions.findByName("android")
+            if (androidExtension != null && !androidExtension.namespace) {
+                def manifestFile = project.file("src/main/AndroidManifest.xml")
+                if (manifestFile.exists()) {
+                    def matcher = manifestFile.getText("UTF-8") =~ /package=["']([^"']+)["']/
+                    if (matcher.find()) {
+                        androidExtension.namespace = matcher.group(1)
+                    }
+                }
+            }
+        }
+    }
 }
 
 tasks.register("clean", Delete) {
