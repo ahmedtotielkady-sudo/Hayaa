@@ -361,7 +361,6 @@ class LocalStore {
   }
 
   Future<void> setUserRoom(String uid, String roomId) async {
-    await updateUser(uid, {'bio': (await getRoom(roomId))?['name'] ?? ''});
     await (await database).insert(
       'app_settings',
       {'setting_key': 'user_room_$uid', 'setting_value': roomId},
