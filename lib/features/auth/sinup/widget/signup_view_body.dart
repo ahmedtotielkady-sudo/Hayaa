@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:country_picker/country_picker.dart';
+import '../../../../core/Utils/local_store.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -25,6 +26,7 @@ class _SignupViewBody extends State<SignupViewBody>{
   AutovalidateMode autovalidateMode = AutovalidateMode.disabled;
   late String phoneNum;
   late String password;
+  late String accountName;
   DateTime? _selectedDate;
   bool showSpinner = false;
   bool showPickedFile = false;
@@ -123,11 +125,20 @@ class _SignupViewBody extends State<SignupViewBody>{
                                fielldRatio: 0.8,
                                hintText: "الاسم".tr(args: ['الاسم']),
                                onSaved: (value) {
-                                 password = value!;
+                                 accountName = value!;
                                },
                              ),
 
                            ],
+                         ),
+                         const SizedBox(height: 12),
+                         CustomTextFormField(
+                           screenWidth: screenWidth,
+                           autovalidateMode: autovalidateMode,
+                           fieldIcon: const Icon(Icons.lock_outline),
+                           fielldRatio: 0.8,
+                           hintText: "كلمة المرور",
+                           onSaved: (value) { password = value!; },
                          ),
                          const SizedBox(
                            height: 20,
@@ -285,10 +296,38 @@ class _SignupViewBody extends State<SignupViewBody>{
                          ),
                          GradiantButton(
                              screenWidth: screenWidth,
-                             buttonLabel: "تاكيد رقم الهاتف".tr(args: ["تاكيد رقم الهاتف"]),
-                             onPressed: () {
-                               Navigator.pushReplacementNamed(
-                                   context, HomeView.id);
+                             buttonLabel: "إنشاء الحساب",
+                             onPressed: () async {
+                               if (formkey.currentState?.validate() != true) return;
+                               formkey.currentState!.save();
+                               if (phone.trim().isEmpty || password.length < 6) {
+                                 ScaffoldMessenger.of(context).showSnackBar(
+                                   const SnackBar(content: Text("أدخل رقم هاتف صحيح وكلمة مرور لا تقل عن 6 أحرف")),
+                                 );
+                                 return;
+                               }
+                               setState(() { showSpinner = true; });
+                               try {
+                                 final uid = await LocalStore.instance.createAccount(
+                                   phone: phone,
+                                   name: accountName,
+                                   password: password,
+                                   photoPath: imageFile?.path ?? '',
+                                   gender: gender.name,
+                                   birthdate: strDate == 'Not Selected' ? '' : strDate,
+                                   country: mycountry,
+                                 );
+                                 await LocalStore.instance.saveSession(uid);
+                                 if (!mounted) return;
+                                 Navigator.pushReplacementNamed(context, HomeView.id);
+                               } catch (e) {
+                                 if (!mounted) return;
+                                 ScaffoldMessenger.of(context).showSnackBar(
+                                   SnackBar(content: Text("تعذر إنشاء الحساب: $e")),
+                                 );
+                               } finally {
+                                 if (mounted) setState(() { showSpinner = false; });
+                               }
                              },
                              buttonRatio: 0.6),
                          const SizedBox(
