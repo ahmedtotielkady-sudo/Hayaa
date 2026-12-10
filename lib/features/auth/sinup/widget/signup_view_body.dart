@@ -292,7 +292,6 @@ class _SignupViewBody extends State<SignupViewBody>{
                            fielldRatio: 0.8,
                            hintText: "كلمة المرور",
                            obscureText: true,
-                           obscureText: true,
                         onSaved: (value) { password = value ?? ''; },
                          ),
                          SizedBox(height: 30),
