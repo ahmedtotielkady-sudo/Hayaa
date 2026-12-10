@@ -1217,33 +1217,11 @@ class _RoomViewBody extends State<RoomViewBody> {
       alignment: Alignment.center,
       clipBehavior: Clip.none,
       children: [
-        // Speaking ripple ring (driven by Zego sound level)
-        ValueListenableBuilder<double>(
-          valueListenable: ZegoUIKit().getSoundLevelNotifier(user.id),
-          builder: (context, level, _) {
-            final bool speaking = level > 10;
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: size.width * (speaking ? 0.78 : 0.66),
-              height: size.width * (speaking ? 0.78 : 0.66),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: speaking ? const Color(0xFF4CFF6A) : Colors.transparent,
-                  width: 2.5,
-                ),
-                boxShadow: speaking
-                    ? [
-                        BoxShadow(
-                          color: const Color(0xFF4CFF6A).withOpacity(0.5),
-                          blurRadius: 10,
-                          spreadRadius: 1,
-                        )
-                      ]
-                    : null,
-              ),
-            );
-          },
+        // Static seat outline: pinned Zego UIKit has no sound-level notifier.
+        Container(
+          width: size.width * 0.66,
+          height: size.width * 0.66,
+          decoration: const BoxDecoration(shape: BoxShape.circle),
         ),
         // Crown for the owner seat
         if (isOwnerSeat)
@@ -1738,7 +1716,7 @@ class _RoomViewBody extends State<RoomViewBody> {
               controller.media.pickPureAudioFile().then((value) {
                 Navigator.pop(context);
                 for (var f in value) {
-                  musicPath.add(f.path);
+                  if (f.path != null) musicPath.add(f.path!);
                   musicname.add(f.name);
                 }
                 showModalBottomSheet(
