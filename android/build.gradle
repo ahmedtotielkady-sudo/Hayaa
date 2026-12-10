@@ -15,19 +15,17 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-// Compatibility for older Flutter plugins that declare package only in
-// AndroidManifest.xml and do not yet define the required AGP namespace.
+// Set namespace as soon as legacy Android library plugins are applied.
+// This must happen before project evaluation; afterEvaluate is too late.
 subprojects {
-    afterEvaluate { project ->
-        if (project.plugins.hasPlugin("com.android.library")) {
-            def androidExtension = project.extensions.findByName("android")
-            if (androidExtension != null && !androidExtension.namespace) {
-                def manifestFile = project.file("src/main/AndroidManifest.xml")
-                if (manifestFile.exists()) {
-                    def matcher = manifestFile.getText("UTF-8") =~ /package=["']([^"']+)["']/
-                    if (matcher.find()) {
-                        androidExtension.namespace = matcher.group(1)
-                    }
+    plugins.withId("com.android.library") {
+        def androidExtension = extensions.findByName("android")
+        if (androidExtension != null && !androidExtension.namespace) {
+            def manifestFile = file("src/main/AndroidManifest.xml")
+            if (manifestFile.exists()) {
+                def matcher = manifestFile.getText("UTF-8") =~ /package=["']([^"']+)["']/
+                if (matcher.find()) {
+                    androidExtension.namespace = matcher.group(1)
                 }
             }
         }
