@@ -322,6 +322,64 @@ class LocalStore {
     return (await database).query('rooms', orderBy: 'created_at DESC');
   }
 
+  Future<Map<String, Object?>?> getUserById(String uid) async {
+    final rows = await (await database).query(
+      'users',
+      where: 'uid = ?',
+      whereArgs: [uid],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final user = Map<String, Object?>.from(rows.first);
+    user.remove('password_salt');
+    user.remove('password_hash');
+    return user;
+  }
+
+  Future<Map<String, Object?>?> getRoom(String roomId) async {
+    final rows = await (await database).query(
+      'rooms',
+      where: 'room_id = ?',
+      whereArgs: [roomId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : Map<String, Object?>.from(rows.first);
+  }
+
+  Future<void> joinRoom(String roomId, String uid, {String role = 'member'}) async {
+    final db = await database;
+    await db.insert(
+      'room_members',
+      {
+        'room_id': roomId,
+        'user_uid': uid,
+        'role': role,
+        'joined_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<void> setUserRoom(String uid, String roomId) async {
+    await updateUser(uid, {'bio': (await getRoom(roomId))?['name'] ?? ''});
+    await (await database).insert(
+      'app_settings',
+      {'setting_key': 'user_room_$uid', 'setting_value': roomId},
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<String?> getUserRoom(String uid) async {
+    final rows = await (await database).query(
+      'app_settings',
+      columns: ['setting_value'],
+      where: 'setting_key = ?',
+      whereArgs: ['user_room_$uid'],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : rows.first['setting_value'] as String?;
+  }
+
   Future<void> close() async {
     await _database?.close();
     _database = null;
