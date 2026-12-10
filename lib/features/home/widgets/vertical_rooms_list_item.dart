@@ -1,95 +1,48 @@
-import 'dart:developer';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:io';
 import 'package:flutter/material.dart';
-
+import 'package:hayaa_main/core/Utils/local_store.dart';
 import '../../../models/room_model.dart';
 import '../../rooms/view/room_view.dart';
-import '../models/room_model.dart';
 
 class VerticalRoomsListItem extends StatelessWidget {
-   VerticalRoomsListItem({
-    super.key,
-    required this.screenHight,
-    required this.screenWidth,
-    required this.roomModel,
-    required this.index,
-  });
-   final FirebaseAuth _auth=FirebaseAuth.instance;
+  const VerticalRoomsListItem({super.key, required this.screenHight, required this.screenWidth, required this.roomModel, required this.index});
   final double screenHight;
   final double screenWidth;
   final RoomModels roomModel;
-  final FirebaseFirestore _firestore=FirebaseFirestore.instance;
   final int index;
-  final TextEditingController _controller=TextEditingController();
+
+  Future<void> _openRoom(BuildContext context) async {
+    try {
+      final store = LocalStore.instance;
+      final user = await store.currentUser();
+      if (user == null) throw StateError('سجّل الدخول أولاً');
+      final uid = user['uid']?.toString() ?? '';
+      if (uid.isEmpty) throw StateError('معرّف الحساب المحلي غير صالح');
+      final room = await store.getRoom(roomModel.doc);
+      if (room == null) throw StateError('الغرفة غير موجودة على هذا الجهاز');
+      final isHost = room['owner_uid']?.toString() == uid;
+      await store.joinRoom(roomModel.doc, uid, role: isHost ? 'owner' : 'member');
+      await store.setUserRoom(uid, roomModel.doc);
+      if (!context.mounted) return;
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => RoomView(roomModel.doc, isHost, uid, user['name']?.toString() ?? '')));
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر دخول الغرفة: $error')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    void Allarm() {
-      showDialog(
-          context: context,
-          builder: (BuildContext context) {
-            return AlertDialog(
-                title: Text("ملحوظة"),
-                content: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      decoration: InputDecoration(
-                        hintText: "ادخل كلمة السر:",
-                      ),
-                      controller: _controller,
-                    ),
-                    SizedBox(height: 70,),
-                    ElevatedButton(onPressed: (){
-                      if(roomModel.password==_controller.text){
-                       _firestore.collection('room').doc(roomModel.doc).collection('user').doc(_auth.currentUser!.uid).set({
-                         'id':_auth.currentUser!.uid,
-                         'type': roomModel.owner == _auth.currentUser!.uid ? 'owner' : 'normal',
-                       }).then((value){
-                         Navigator.pop(context);
-                         Navigator.of(context).push(
-                             MaterialPageRoute(builder: (context) => RoomView(roomModel.doc,roomModel.owner==_auth.currentUser!.uid,_auth.currentUser!.displayName.toString(),_auth.currentUser!.uid,),));
-                       });
-                      }
-                    }, child: Text("ادخال")),
-                  ],
-                )
-            );
-          });
-    }
-    return Padding(
-      padding: const EdgeInsets.all(6),
-      child: GestureDetector(
-        onTap: () {
-         if(roomModel.password==""){
-           _firestore.collection('room').doc(roomModel.doc).collection('user').doc(_auth.currentUser!.uid).set({
-             'id':_auth.currentUser!.uid,
-             'type': roomModel.owner == _auth.currentUser!.uid ? 'owner' : 'normal',
-           }).then((value){
-             Navigator.of(context).push(
-                 MaterialPageRoute(builder: (context) => RoomView(roomModel.doc,roomModel.owner==_auth.currentUser!.uid,_auth.currentUser!.displayName.toString(),_auth.currentUser!.uid,),));
-           });
-         }
-         else{
-           Allarm();
-         }
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            image: DecorationImage(
-                image: CachedNetworkImageProvider(roomModel.photo), fit: BoxFit.cover),
-            color: Colors.amber,
-            borderRadius: const BorderRadius.all(
-              Radius.circular(10),
-            ),
-          ),
-          height: screenHight * 0.12,
-          width: screenWidth * 0.42,
-        ),
+    final path = roomModel.photo;
+    final ImageProvider<Object> image = path.isNotEmpty && File(path).existsSync()
+        ? FileImage(File(path)) as ImageProvider<Object>
+        : const AssetImage('assets/images/room.png') as ImageProvider<Object>;
+    return Padding(padding: const EdgeInsets.all(6), child: GestureDetector(
+      onTap: () => _openRoom(context),
+      child: Container(
+        decoration: BoxDecoration(image: DecorationImage(image: image, fit: BoxFit.cover), color: Colors.amber, borderRadius: const BorderRadius.all(Radius.circular(10))),
+        height: screenHight * 0.12, width: screenWidth * 0.42,
       ),
-    );
-
+    ));
   }
 }

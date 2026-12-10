@@ -9,6 +9,7 @@ class CustomTextFormField extends StatefulWidget {
     required this.fieldIcon,
     required this.autovalidateMode,
     this.onSaved,
+    this.obscureText = false,
   });
 
   final double screenWidth;
@@ -19,6 +20,7 @@ class CustomTextFormField extends StatefulWidget {
 
   final AutovalidateMode autovalidateMode;
   final void Function(String?)? onSaved;
+  final bool obscureText;
 
   @override
   State<CustomTextFormField> createState() => _CustomTextFormFieldState();
@@ -31,6 +33,7 @@ class _CustomTextFormFieldState extends State<CustomTextFormField> {
       width: widget.screenWidth * widget.fielldRatio,
       child: TextFormField(
         onSaved: widget.onSaved,
+        obscureText: widget.obscureText,
         autovalidateMode: widget.autovalidateMode,
         decoration: InputDecoration(
           suffixIcon: widget.fieldIcon,

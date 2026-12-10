@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../../../core/Utils/local_store.dart';
 import 'package:flutter/material.dart';
 import 'package:svgaplayer_flutter/player.dart';
 import 'package:zego_uikit_prebuilt_live_audio_room/zego_uikit_prebuilt_live_audio_room.dart';
@@ -35,10 +35,10 @@ class _RoomViewBody extends State<RoomViewBody> {
   List<int> lockedSeats = [];
   List<String> userSeats = [];
 
-  final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   String framePhoto = "";
+  String _localUserPhoto = "";
   final isRequestingNotifier = ValueNotifier<bool>(false);
   final controller = ZegoLiveAudioRoomController();
 
@@ -99,6 +99,7 @@ class _RoomViewBody extends State<RoomViewBody> {
   @override
   void initState() {
     super.initState();
+    _loadLocalIdentity();
     _listenUserInRoom();
     _listenRoomData();
     _listenMyUserData();
@@ -134,6 +135,15 @@ class _RoomViewBody extends State<RoomViewBody> {
     super.dispose();
   }
 
+  Future<void> _loadLocalIdentity() async {
+    final user = await LocalStore.instance.currentUser();
+    if (!mounted) return;
+    if (user == null || user['uid']?.toString() != widget.userid) {
+      _showInfoDialog('تعذر التحقق', 'معرّف حساب الغرفة لا يطابق الحساب المحلي الحالي');
+      return;
+    }
+    setState(() { _localUserPhoto = user['photo_path']?.toString() ?? ''; });
+  }
   void _sendReaction(String emoji) {
     controller.message.send(emoji);
     final id = DateTime.now().millisecondsSinceEpoch;
@@ -155,7 +165,7 @@ class _RoomViewBody extends State<RoomViewBody> {
         .collection('room')
         .doc(widget.roomID)
         .collection('user')
-        .doc(_auth.currentUser!.uid)
+        .doc(widget.userid)
         .snapshots()
         .listen((snap) {
       if (snap.exists && mounted) {
@@ -167,7 +177,7 @@ class _RoomViewBody extends State<RoomViewBody> {
   void _listenMyUserData() {
     _myUserSub = _firestore
         .collection('user')
-        .doc(_auth.currentUser!.uid)
+        .doc(widget.userid)
         .snapshots()
         .listen((snap) {
       if (!mounted) return;
@@ -235,7 +245,7 @@ class _RoomViewBody extends State<RoomViewBody> {
         .collection('room')
         .doc(widget.roomID)
         .collection('block')
-        .where('id', isEqualTo: _auth.currentUser!.uid)
+        .where('id', isEqualTo: widget.userid)
         .snapshots()
         .listen((snap) {
       if (snap.size != 0 && MytypeInRoom != "owner" && mounted) {
@@ -389,14 +399,14 @@ class _RoomViewBody extends State<RoomViewBody> {
   bool get _isPrivileged =>
       MytypeInRoom == "owner" ||
       MytypeInRoom == "admin" ||
-      _auth.currentUser!.uid == roomOwnerUID;
+      widget.userid == roomOwnerUID;
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
       stream: _firestore
           .collection('user')
-          .where('doc', isEqualTo: _auth.currentUser!.uid)
+          .where('doc', isEqualTo: widget.userid)
           .snapshots(),
       builder: (context, snapshot) {
         if (!snapshot.hasData) {
@@ -514,7 +524,7 @@ class _RoomViewBody extends State<RoomViewBody> {
   void _handleSeatTap(int seatIndex, ZegoUIKitUser? user, bool isLocked) {
     final bool isEmpty = user == null;
     final bool isMySeat =
-        !isEmpty && user!.id == _auth.currentUser!.uid;
+        !isEmpty && user!.id == widget.userid;
 
     if (isMySeat) {
       _confirmLeaveSeat();
@@ -544,11 +554,11 @@ class _RoomViewBody extends State<RoomViewBody> {
         .collection('room')
         .doc(widget.roomID)
         .collection('seatRequests')
-        .doc(_auth.currentUser!.uid)
+        .doc(widget.userid)
         .set({
-      'uid': _auth.currentUser!.uid,
+      'uid': widget.userid,
       'name': widget.username,
-      'photo': _auth.currentUser!.photoURL ?? '',
+      'photo': _localUserPhoto,
       'seatIndex': seatIndex,
       'timestamp': FieldValue.serverTimestamp(),
     });
@@ -779,7 +789,7 @@ class _RoomViewBody extends State<RoomViewBody> {
 
     final members = snap.docs
         .where((d) =>
-            d.get('id') != _auth.currentUser!.uid &&
+            d.get('id') != widget.userid &&
             !userSeats.contains(d.get('id')))
         .toList();
 
@@ -861,12 +871,12 @@ class _RoomViewBody extends State<RoomViewBody> {
     setState(() => userSeats.clear());
     takenSeats.forEach((seatIndex, user) {
       setState(() => userSeats.add(user.id));
-      if (user.id == _auth.currentUser!.uid && myType == "host") {
+      if (user.id == widget.userid && myType == "host") {
         seatOccupiedTime ??= DateTime.now();
       }
     });
 
-    if (!userSeats.contains(_auth.currentUser!.uid) &&
+    if (!userSeats.contains(widget.userid) &&
         seatOccupiedTime != null) {
       final timeSpent = DateTime.now().difference(seatOccupiedTime!);
       seatOccupiedTime = null;
@@ -877,7 +887,7 @@ class _RoomViewBody extends State<RoomViewBody> {
   void _saveHostIncome(Duration timeSpent) {
     _firestore
         .collection('user')
-        .doc(_auth.currentUser!.uid)
+        .doc(widget.userid)
         .get()
         .then((value) {
       final myagent = value.get('myagent') ?? '';
@@ -888,7 +898,7 @@ class _RoomViewBody extends State<RoomViewBody> {
           .collection('agency')
           .doc(myagent)
           .collection('users')
-          .doc(_auth.currentUser!.uid)
+          .doc(widget.userid)
           .collection('income')
           .doc(docs);
 
@@ -936,7 +946,7 @@ class _RoomViewBody extends State<RoomViewBody> {
                       .collection('room')
                       .doc(widget.roomID)
                       .collection('user')
-                      .doc(_auth.currentUser!.uid)
+                      .doc(widget.userid)
                       .delete();
                   Navigator.of(context).pop(true);
                 },
@@ -1501,12 +1511,12 @@ class _RoomViewBody extends State<RoomViewBody> {
   Widget _buildAvatar(Size size, ZegoUIKitUser? user) {
     if (user == null) return const SizedBox.shrink();
 
-    final isMe = user.id == _auth.currentUser!.uid;
+    final isMe = user.id == widget.userid;
     if (isMe) {
       return _avatarStack(
         size,
         framePhoto,
-        _auth.currentUser!.photoURL ?? '',
+        _localUserPhoto,
       );
     }
 
@@ -2005,7 +2015,7 @@ class _RoomViewBody extends State<RoomViewBody> {
                     final agent = data.get('myagent') ?? '';
                     final friendfamily = data.get('myfamily') ?? '';
 
-                    if (uid == _auth.currentUser!.uid) {
+                    if (uid == widget.userid) {
                       mycoin = data.get('coin') ?? '0';
                       myexp = data.get('exp') ?? '0';
                       myfamily = data.get('myfamily') ?? '';
@@ -2075,147 +2085,54 @@ class _RoomViewBody extends State<RoomViewBody> {
     required String receiverAgent,
     required String receiverFamily,
   }) async {
-    final coins = int.tryParse(mycoin) ?? 0;
-    final price = int.tryParse(gift.price) ?? 0;
-    if (coins < price) {
-      _showInfoDialog('رصيد غير كافٍ', 'لا تملك عملات كافية لإرسال هذه الهدية');
+    final sender = await LocalStore.instance.currentUser();
+    if (sender == null || sender['uid']?.toString() != widget.userid) {
+      _showInfoDialog('تعذر الإرسال', 'معرّف المرسل لا يطابق حساب Zego المحلي');
       return;
     }
-
-    Navigator.pop(context);
-
-    // Deduct from sender
-    final newCoins = coins - price;
-    final newExp = (int.tryParse(myexp) ?? 0) + price;
-    await _firestore.collection('user').doc(_auth.currentUser!.uid).update({
-      'coin': newCoins.toString(),
-      'exp': newExp.toString(),
-    });
-    setState(() {
-      mycoin = newCoins.toString();
-      myexp = newExp.toString();
-    });
-
-    // Credit receiver
-    final receiverSnap =
-        await _firestore.collection('user').doc(receiverUID).get();
-    final prevDiamonds =
-        int.tryParse(receiverSnap.get('daimond') ?? '0') ?? 0;
-    final prevExp2 =
-        double.tryParse(receiverSnap.get('exp2') ?? '0') ?? 0.0;
-    final newDiamonds = prevDiamonds + price;
-    final newExp2 = prevExp2 + (newDiamonds / 4);
-
-    await _firestore.collection('user').doc(receiverUID).update({
-      'daimond': newDiamonds.toString(),
-      'exp2': newExp2.toString(),
-    });
-
-    // Record gift on receiver
-    await _firestore
-        .collection('user')
-        .doc(receiverUID)
-        .collection('Mygifts')
-        .add({'id': gift.docID});
-
-    // Family tracking
-    if (receiverFamily.isNotEmpty) {
-      await _firestore
-          .collection('family')
-          .doc(receiverFamily)
-          .collection('count2')
-          .add({
-        'user': receiverUID,
-        'day': DateTime.now().day.toString(),
-        'month': DateTime.now().month.toString(),
-        'year': DateTime.now().year.toString(),
-        'coin': gift.price,
-      });
+    final receiver = await LocalStore.instance.getUserById(receiverUID);
+    if (receiver == null) {
+      _showInfoDialog('تعذر الإرسال', 'معرّف المستلم في Zego غير مرتبط بحساب محلي');
+      return;
     }
-
-    // Agency income tracking
-    if (receiverType == "host" && receiverAgent.isNotEmpty) {
-      final docs = "${DateTime.now().month}-${DateTime.now().day}";
-      final incomeRef = _firestore
-          .collection('agency')
-          .doc(receiverAgent)
-          .collection('users')
-          .doc(receiverUID)
-          .collection('income')
-          .doc(docs);
-      final incSnap = await incomeRef.get();
-      if (!incSnap.exists) {
-        await incomeRef.set({
-          'date': DateTime.now().toString(),
-          'hosttime': '0',
-          'numberradio': '0',
-          'count': gift.price,
-        });
-      } else {
-        final prev = int.tryParse(incSnap.get('count') ?? '0') ?? 0;
-        await incomeRef.update({'count': (prev + price).toString()});
-      }
+    final price = int.tryParse(gift.price) ?? 0;
+    if (price <= 0) {
+      _showInfoDialog('هدية غير صالحة', 'سعر الهدية غير صحيح');
+      return;
     }
-
-    // Display gift in room
-    setState(() {
-      giftMedia = gift.photo;
-      gifttype = gift.type;
-    });
-    await _firestore.collection('room').doc(widget.roomID).update({
-      'gift': gift.photo,
-      'gifttype': gift.type,
-    });
-    controller.message.send('أرسل ${_auth.currentUser!.displayName ?? ''} هدية ${gift.Name} إلى $receiverName 🎁');
-
-    // Log gift history
-    final docGift =
-        "${DateTime.now().millisecondsSinceEpoch}-${_auth.currentUser!.uid}";
-    await _firestore
-        .collection('room')
-        .doc(widget.roomID)
-        .collection('gift')
-        .doc(docGift)
-        .set({
-      'giftdoc': gift.docID,
-      'sender': _auth.currentUser!.uid,
-      'receiver': receiverUID,
-      'timestamp': FieldValue.serverTimestamp(),
-    });
-    await _firestore
-        .collection('user')
-        .doc(_auth.currentUser!.uid)
-        .collection('sendgift')
-        .add({'giftid': gift.docID, 'target': receiverUID});
-
-    // Top-supporters tracking (cumulative spend per sender in this room)
-    await _firestore
-        .collection('room')
-        .doc(widget.roomID)
-        .collection('supporters')
-        .doc(_auth.currentUser!.uid)
-        .set({
-      'uid': _auth.currentUser!.uid,
-      'name': _auth.currentUser!.displayName ?? widget.username,
-      'photo': _auth.currentUser!.photoURL ?? '',
-      'total': FieldValue.increment(price),
-      'updated': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
-
-    // Clear gift display after 4 seconds
-    Future.delayed(const Duration(seconds: 4), () {
+    try {
+      final result = await LocalStore.instance.sendGiftLocally(
+        roomId: widget.roomID,
+        senderUid: sender['uid'].toString(),
+        receiverUid: receiverUID,
+        giftId: gift.docID,
+        priceCoins: price,
+      );
       if (!mounted) return;
+      Navigator.pop(context);
       setState(() {
-        giftMedia = '';
-        gifttype = '';
+        mycoin = result['coins'].toString();
+        giftMedia = gift.photo;
+        gifttype = gift.type;
       });
-      _firestore.collection('room').doc(widget.roomID).update({
-        'gift': '',
-        'gifttype': '',
+      controller.message.send(
+        'أرسل ${sender['name'] ?? widget.username} هدية ${gift.Name} إلى $receiverName 🎁',
+      );
+      _showSuccessDialog();
+      Future.delayed(const Duration(seconds: 4), () {
+        if (!mounted) return;
+        setState(() {
+          giftMedia = '';
+          gifttype = '';
+        });
       });
-    });
-
-    _showSuccessDialog();
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString().contains('رصيد غير كافٍ')
+          ? 'لا تملك عملات كافية لإرسال هذه الهدية'
+          : 'تعذر إرسال الهدية: $error';
+      _showInfoDialog('تعذر الإرسال', message);
+    }
   }
 
   // ─────────────────────────────────────────────
@@ -3047,7 +2964,7 @@ class _RoomViewBody extends State<RoomViewBody> {
             child: StreamBuilder<QuerySnapshot>(
               stream: _firestore
                   .collection('user')
-                  .doc(_auth.currentUser!.uid)
+                  .doc(widget.userid)
                   .collection('mylook')
                   .where('cat', isEqualTo: 'wallpaper')
                   .snapshots(),

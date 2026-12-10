@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import '../../../../core/Utils/local_store.dart';
 import 'package:country_picker/country_picker.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -23,8 +26,9 @@ enum Gender { male, female }
 class _SignupViewBody extends State<SignupViewBody>{
   GlobalKey<FormState> formkey = GlobalKey();
   AutovalidateMode autovalidateMode = AutovalidateMode.disabled;
-  late String phoneNum;
-  late String password;
+  String accountName = '';
+  String password = '';
+  String selectedCountry = '';
   DateTime? _selectedDate;
   bool showSpinner = false;
   bool showPickedFile = false;
@@ -123,7 +127,7 @@ class _SignupViewBody extends State<SignupViewBody>{
                                fielldRatio: 0.8,
                                hintText: "الاسم".tr(args: ['الاسم']),
                                onSaved: (value) {
-                                 password = value!;
+                                 accountName = value!.trim();
                                },
                              ),
 
@@ -251,7 +255,7 @@ class _SignupViewBody extends State<SignupViewBody>{
                                    favorite: <String>['SE'],
                                    showPhoneCode: true,
                                    onSelect: (Country country) {
-                                     print('Select country: ${country.displayName}');
+                                     setState(() { selectedCountry = country.name; });
                                    },
                                    countryListTheme: CountryListThemeData(
                                      borderRadius: BorderRadius.only(
@@ -280,15 +284,60 @@ class _SignupViewBody extends State<SignupViewBody>{
                              ),
                            ],
                          ),
-                         SizedBox(
-                           height: 30,
+                         SizedBox(height: 14),
+                         CustomTextFormField(
+                           screenWidth: screenWidth,
+                           autovalidateMode: autovalidateMode,
+                           fieldIcon: const Icon(Icons.lock_outline),
+                           fielldRatio: 0.8,
+                           hintText: "كلمة المرور",
+                           obscureText: true,
+                        onSaved: (value) { password = value ?? ''; },
                          ),
+                         SizedBox(height: 30),
                          GradiantButton(
                              screenWidth: screenWidth,
-                             buttonLabel: "تاكيد رقم الهاتف".tr(args: ["تاكيد رقم الهاتف"]),
-                             onPressed: () {
-                               Navigator.pushReplacementNamed(
-                                   context, HomeView.id);
+                             buttonLabel: showSpinner ? "جار إنشاء الحساب..." : "إنشاء الحساب",
+                             onPressed: showSpinner ? () {} : () async {
+                               if (!formkey.currentState!.validate()) return;
+                               formkey.currentState!.save();
+                               if (accountName.isEmpty || phone.trim().isEmpty || password.length < 6) {
+                                 ScaffoldMessenger.of(context).showSnackBar(
+                                   const SnackBar(content: Text("أدخل الاسم ورقم الهاتف وكلمة مرور من 6 أحرف على الأقل")),
+                                 );
+                                 return;
+                               }
+                               setState(() => showSpinner = true);
+                               try {
+                                 String localPhoto = '';
+                                 if (imageFile != null) {
+                                   final appDir = await getApplicationDocumentsDirectory();
+                                   final mediaDir = Directory(p.join(appDir.path, 'hayaa_media', 'profiles'));
+                                   await mediaDir.create(recursive: true);
+                                   final ext = p.extension(imageFile!.path).isEmpty ? '.jpg' : p.extension(imageFile!.path);
+                                   localPhoto = p.join(mediaDir.path, 'profile_${DateTime.now().microsecondsSinceEpoch}$ext');
+                                   await imageFile!.copy(localPhoto);
+                                 }
+                                 final uid = await LocalStore.instance.createAccount(
+                                   phone: phone,
+                                   name: accountName,
+                                   password: password,
+                                   photoPath: localPhoto,
+                                   gender: gender == Gender.male ? 'male' : 'female',
+                                   birthdate: strDate == 'Not Selected' ? '' : strDate,
+                                   country: selectedCountry,
+                                 );
+                                 await LocalStore.instance.saveSession(uid);
+                                 if (!mounted) return;
+                                 Navigator.pushReplacementNamed(context, HomeView.id);
+                               } catch (error) {
+                                 if (!mounted) return;
+                                 ScaffoldMessenger.of(context).showSnackBar(
+                                   SnackBar(content: Text('تعذر إنشاء الحساب: $error')),
+                                 );
+                               } finally {
+                                 if (mounted) setState(() => showSpinner = false);
+                               }
                              },
                              buttonRatio: 0.6),
                          const SizedBox(
@@ -342,6 +391,12 @@ class _SignupViewBody extends State<SignupViewBody>{
     );
 
   }
+  @override
+  void dispose() {
+    _phoneNumber.dispose();
+    super.dispose();
+  }
+
   _pickImage() async {
     XFile? xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (xFile == null) return;

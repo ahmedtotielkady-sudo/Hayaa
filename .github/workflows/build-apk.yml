@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - main
+      - feature/local-data-keep-zego
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -40,6 +44,12 @@ jobs:
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Analyze Dart code (legacy warnings are non-blocking)
+        run: flutter analyze --no-pub || true
+
+      - name: Run Flutter tests
+        run: flutter test
 
       - name: Add namespaces to legacy Android plugins
         shell: bash
