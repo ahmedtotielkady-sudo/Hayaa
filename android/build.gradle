@@ -15,23 +15,6 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
-// Set namespace as soon as legacy Android library plugins are applied.
-// This must happen before project evaluation; afterEvaluate is too late.
-subprojects {
-    plugins.withId("com.android.library") {
-        def androidExtension = extensions.findByName("android")
-        if (androidExtension != null && !androidExtension.namespace) {
-            def manifestFile = file("src/main/AndroidManifest.xml")
-            if (manifestFile.exists()) {
-                def matcher = manifestFile.getText("UTF-8") =~ /package=["']([^"']+)["']/
-                if (matcher.find()) {
-                    androidExtension.namespace = matcher.group(1)
-                }
-            }
-        }
-    }
-}
-
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
