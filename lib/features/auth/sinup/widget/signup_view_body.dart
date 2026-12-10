@@ -298,6 +298,8 @@ class _SignupViewBody extends State<SignupViewBody>{
                              screenWidth: screenWidth,
                              buttonLabel: showSpinner ? "جار إنشاء الحساب..." : "إنشاء الحساب",
                              onPressed: showSpinner ? () {} : () async {
+                               if (!formkey.currentState!.validate()) return;
+                               formkey.currentState!.save();
                                if (accountName.isEmpty || phone.trim().isEmpty || password.length < 6) {
                                  ScaffoldMessenger.of(context).showSnackBar(
                                    const SnackBar(content: Text("أدخل الاسم ورقم الهاتف وكلمة مرور من 6 أحرف على الأقل")),
@@ -388,6 +390,12 @@ class _SignupViewBody extends State<SignupViewBody>{
     );
 
   }
+  @override
+  void dispose() {
+    _phoneNumber.dispose();
+    super.dispose();
+  }
+
   _pickImage() async {
     XFile? xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (xFile == null) return;
