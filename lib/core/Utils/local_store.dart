@@ -514,7 +514,7 @@ class LocalStore {
       });
       await txn.insert(
         'user_gifts',
-        {'user_uid': receiverUid, 'gift_id': giftId, 'quantity': 1},
+        {'user_uid': receiverUid, 'gift_id': giftId, 'quantity': 0},
         conflictAlgorithm: ConflictAlgorithm.ignore,
       );
       await txn.rawUpdate(
