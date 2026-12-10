@@ -13,7 +13,7 @@ class LocalStore {
   LocalStore._();
 
   static final LocalStore instance = LocalStore._();
-  static const int _schemaVersion = 1;
+  static const int _schemaVersion = 2;
 
   Database? _database;
 
@@ -41,6 +41,7 @@ class LocalStore {
             vip INTEGER NOT NULL DEFAULT 0,
             level INTEGER NOT NULL DEFAULT 1,
             exp INTEGER NOT NULL DEFAULT 0,
+            exp2 REAL NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
             seen_at TEXT NOT NULL DEFAULT ''
           )
@@ -139,6 +140,51 @@ class LocalStore {
         await db.execute('CREATE INDEX idx_chat_room_time ON chat_messages(room_id, created_at)');
         await db.execute('CREATE INDEX idx_notifications_user ON notifications(user_uid, is_read)');
         await db.execute('CREATE INDEX idx_room_members_user ON room_members(user_uid)');
+        await db.execute('''
+          CREATE TABLE gift_history (
+            event_id TEXT PRIMARY KEY,
+            room_id TEXT NOT NULL,
+            sender_uid TEXT NOT NULL,
+            receiver_uid TEXT NOT NULL,
+            gift_id TEXT NOT NULL,
+            price_coins INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE room_supporters (
+            room_id TEXT NOT NULL,
+            user_uid TEXT NOT NULL,
+            total_coins INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY(room_id, user_uid)
+          )
+        ''');
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE users ADD COLUMN exp2 REAL NOT NULL DEFAULT 0');
+          await db.execute('''
+            CREATE TABLE gift_history (
+              event_id TEXT PRIMARY KEY,
+              room_id TEXT NOT NULL,
+              sender_uid TEXT NOT NULL,
+              receiver_uid TEXT NOT NULL,
+              gift_id TEXT NOT NULL,
+              price_coins INTEGER NOT NULL,
+              created_at TEXT NOT NULL
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE room_supporters (
+              room_id TEXT NOT NULL,
+              user_uid TEXT NOT NULL,
+              total_coins INTEGER NOT NULL DEFAULT 0,
+              updated_at TEXT NOT NULL,
+              PRIMARY KEY(room_id, user_uid)
+            )
+          ''');
+        }
       },
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
@@ -377,6 +423,120 @@ class LocalStore {
       limit: 1,
     );
     return rows.isEmpty ? null : rows.first['setting_value'] as String?;
+  }
+
+  Future<List<Map<String, Object?>>> getEnabledGifts() async {
+    return (await database).query(
+      'gifts',
+      where: 'enabled = 1',
+      orderBy: 'price_coins ASC',
+    );
+  }
+
+  Future<void> saveGift({
+    required String giftId,
+    required String name,
+    required int priceCoins,
+    required String assetPath,
+  }) async {
+    await (await database).insert(
+      'gifts',
+      {
+        'gift_id': giftId,
+        'name': name,
+        'price_coins': priceCoins,
+        'asset_path': assetPath,
+        'enabled': 1,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Transfers a gift value atomically on this device. Either both wallets
+  /// update and the history is recorded, or the whole transaction rolls back.
+  Future<Map<String, int>> sendGiftLocally({
+    required String roomId,
+    required String senderUid,
+    required String receiverUid,
+    required String giftId,
+    required int priceCoins,
+  }) async {
+    if (priceCoins <= 0 || senderUid == receiverUid) {
+      throw ArgumentError('Invalid gift transfer.');
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      final senderRows = await txn.query(
+        'users',
+        columns: ['coins', 'exp'],
+        where: 'uid = ?',
+        whereArgs: [senderUid],
+        limit: 1,
+      );
+      final receiverRows = await txn.query(
+        'users',
+        columns: ['diamonds', 'exp2'],
+        where: 'uid = ?',
+        whereArgs: [receiverUid],
+        limit: 1,
+      );
+      if (senderRows.isEmpty || receiverRows.isEmpty) {
+        throw StateError('Sender or receiver account was not found.');
+      }
+      final balance = (senderRows.first['coins'] as num).toInt();
+      if (balance < priceCoins) throw StateError('رصيد غير كافٍ');
+      final senderExp = (senderRows.first['exp'] as num).toInt();
+      final receiverDiamonds = (receiverRows.first['diamonds'] as num).toInt();
+      final receiverExp = (receiverRows.first['exp2'] as num).toDouble();
+      final now = DateTime.now().toUtc().toIso8601String();
+      final newBalance = balance - priceCoins;
+      final newDiamonds = receiverDiamonds + priceCoins;
+      await txn.update(
+        'users',
+        {'coins': newBalance, 'exp': senderExp + priceCoins},
+        where: 'uid = ?',
+        whereArgs: [senderUid],
+      );
+      await txn.update(
+        'users',
+        {'diamonds': newDiamonds, 'exp2': receiverExp + (newDiamonds / 4)},
+        where: 'uid = ?',
+        whereArgs: [receiverUid],
+      );
+      await txn.insert('gift_history', {
+        'event_id': _newId(),
+        'room_id': roomId,
+        'sender_uid': senderUid,
+        'receiver_uid': receiverUid,
+        'gift_id': giftId,
+        'price_coins': priceCoins,
+        'created_at': now,
+      });
+      await txn.insert(
+        'user_gifts',
+        {'user_uid': receiverUid, 'gift_id': giftId, 'quantity': 1},
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await txn.rawUpdate(
+        'UPDATE user_gifts SET quantity = quantity + 1 WHERE user_uid = ? AND gift_id = ?',
+        [receiverUid, giftId],
+      );
+      await txn.insert(
+        'room_supporters',
+        {
+          'room_id': roomId,
+          'user_uid': senderUid,
+          'total_coins': priceCoins,
+          'updated_at': now,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+      await txn.rawUpdate(
+        'UPDATE room_supporters SET total_coins = total_coins + ?, updated_at = ? WHERE room_id = ? AND user_uid = ?',
+        [priceCoins, now, roomId, senderUid],
+      );
+      return {'coins': newBalance, 'diamonds': newDiamonds};
+    });
   }
 
   Future<void> close() async {
