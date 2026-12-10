@@ -89,8 +89,7 @@ class _CreateRoomBody extends State<CreateRoomBody>{
                       favorite: <String>['SE'],
                       showPhoneCode: true,
                       onSelect: (Country country) {
-                        mycountry=country.toString().split(" ")[3].split(")")[0];
-                        print('Select country: ${mycountry}');
+                        setState(() { mycountry = country.name; });
                       },
                       countryListTheme: CountryListThemeData(
                         borderRadius: BorderRadius.only(
@@ -164,7 +163,9 @@ class _CreateRoomBody extends State<CreateRoomBody>{
                 try {
                   final user = await LocalStore.instance.currentUser();
                   if (user == null) throw StateError('يجب تسجيل الدخول أولاً');
-                  final source = img.decodeImage(await imageFile!.readAsBytes());
+                  final selectedImage = imageFile;
+                  if (selectedImage == null) throw StateError('اختر صورة للغرفة أولاً');
+                  final source = img.decodeImage(await selectedImage.readAsBytes());
                   if (source == null) throw StateError('تعذر قراءة صورة الغرفة');
                   final compressed = img.copyResize(source, width: 800);
                   final bytes = img.encodeJpg(compressed, quality: 85);
@@ -226,9 +227,15 @@ class _CreateRoomBody extends State<CreateRoomBody>{
           );
         });
   }
-  _pickImage() async {
-    XFile? xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (xFile == null) return;
+  @override
+  void dispose() {
+    _namefield.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    final xFile = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (xFile == null || !mounted) return;
     final tempImage = File(xFile.path);
     setState(() {
       imageFile = tempImage;
