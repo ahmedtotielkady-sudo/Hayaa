@@ -1,15 +1,14 @@
 import 'dart:io';
-import 'dart:math';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:country_picker/country_picker.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:image_picker/image_picker.dart';
 import 'package:modal_progress_hud_nsn/modal_progress_hud_nsn.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import '../../../core/Utils/app_images.dart';
-import '../../../core/Utils/supabase_helper.dart';
+import '../../../core/Utils/local_store.dart';
 import '../../agencies/widgets/custom_image_picker.dart';
 import '../../agencies/widgets/seperated_text.dart';
 import '../../auth/choice between registration and login/widgets/gradiant_button.dart';
@@ -21,11 +20,8 @@ class CreateRoomBody extends StatefulWidget{
 
 
 class _CreateRoomBody extends State<CreateRoomBody>{
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
   File? imageFile;
   bool showPickedFile = false;
-  Random random = new Random();
   bool _showspinner=false;
   TextEditingController _namefield = TextEditingController();
   String mycountry="";
@@ -155,68 +151,60 @@ class _CreateRoomBody extends State<CreateRoomBody>{
   }
   void Allarm() {
     showDialog(
-        context: context,
-        builder: (BuildContext context) {
-          return AlertDialog(
-              title: Text("هل انت متاكد من انشاء الغرفة"),
-              content: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ElevatedButton(
-                      onPressed: ()async{
-                        Navigator.pop(context);
-                        setState(() {
-                          _showspinner = true;
-                        });
-                        img.Image image=img.decodeImage(imageFile!.readAsBytesSync())!;
-                        img.Image compressedImage = img.copyResize(image, width: 800);
-                        File compressedFile = File('${imageFile!.path}_compressed.jpg')
-                          ..writeAsBytesSync(img.encodeJpg(compressedImage));
-                        final urlDownload = await SupabaseHelper.uploadImage(compressedFile);
-                        print("Download Link : $urlDownload");
-                        String docRoom="${DateTime.now().toString()} - ${_auth.currentUser!.uid}";
-                        String myID="";
-                        _firestore.collection('user').doc(_auth.currentUser!.uid).get().then((value){
-                          myID=value.get('id');
-                        }).then((value){
-                          _firestore.collection('room').doc(docRoom).set({
-                            'bio':_namefield.text,
-                            'car':'',
-                            'cartype':'',
-                            'doc':docRoom,
-                            'gift':'',
-                            'gifttype':'',
-                            'owner':_auth.currentUser!.uid,
-                            'password':'',
-                            'seat':'9',
-                            'wallpaper':'',
-                            'id':myID,
-                            'country':mycountry,
-                            'block':'false',
-                            'photo':urlDownload
-                          }).then((value){
-                            _firestore.collection('user').doc(_auth.currentUser!.uid).update({
-                              'room':docRoom,
-                            }).then((value){
-                              setState(() {
-                                _showspinner = false;
-                              });
-                              Navigator.pop(context);
-                            });
-                          });
-                        });
-                      },
-                      child: Text("نعم")
-                  ),
-                  SizedBox(height: 70,),
-                  ElevatedButton(onPressed: (){
-                    Navigator.pop(context);
-                  }, child: Text("الغاء")),
-                ],
-              )
-          );
-        });
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text("هل انت متاكد من انشاء الغرفة"),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ElevatedButton(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                setState(() => _showspinner = true);
+                try {
+                  final user = await LocalStore.instance.currentUser();
+                  if (user == null) throw StateError('يجب تسجيل الدخول أولاً');
+                  final source = img.decodeImage(await imageFile!.readAsBytes());
+                  if (source == null) throw StateError('تعذر قراءة صورة الغرفة');
+                  final compressed = img.copyResize(source, width: 800);
+                  final bytes = img.encodeJpg(compressed, quality: 85);
+                  final appDir = await getApplicationDocumentsDirectory();
+                  final mediaDir = Directory(p.join(appDir.path, 'hayaa_media', 'rooms'));
+                  await mediaDir.create(recursive: true);
+                  final roomId = 'room_${DateTime.now().microsecondsSinceEpoch}_${user['uid']}';
+                  final imagePath = p.join(mediaDir.path, '$roomId.jpg');
+                  await File(imagePath).writeAsBytes(bytes, flush: true);
+                  await LocalStore.instance.createRoom(
+                    roomId: roomId,
+                    ownerUid: user['uid'].toString(),
+                    name: _namefield.text.trim(),
+                    photoPath: imagePath,
+                    country: mycountry,
+                    seatCount: 9,
+                  );
+                  await LocalStore.instance.setUserRoom(user['uid'].toString(), roomId);
+                  if (!mounted) return;
+                  setState(() => _showspinner = false);
+                  Navigator.pop(context);
+                } catch (error) {
+                  if (!mounted) return;
+                  setState(() => _showspinner = false);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('تعذر إنشاء الغرفة: $error')),
+                  );
+                }
+              },
+              child: const Text("نعم"),
+            ),
+            const SizedBox(height: 30),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text("الغاء"),
+            ),
+          ],
+        ),
+      ),
+    );
   }
   void AllarmError(String error) {
     showDialog(
