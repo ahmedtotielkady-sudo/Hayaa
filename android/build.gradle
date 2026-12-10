@@ -13,6 +13,13 @@ subprojects {
 
 subprojects {
     project.evaluationDependsOn(":app")
+
+    // Keep Kotlin bytecode target aligned with Java 8 across legacy Flutter plugins.
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompile).configureEach {
+        kotlinOptions {
+            jvmTarget = "1.8"
+        }
+    }
 }
 
 tasks.register("clean", Delete) {
