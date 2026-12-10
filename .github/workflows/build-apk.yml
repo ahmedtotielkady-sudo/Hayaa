@@ -53,22 +53,22 @@ jobs:
           if cache.exists():
               for gradle_file in cache.glob("*/android/build.gradle"):
                   source = gradle_file.read_text(encoding="utf-8")
-                  if re.search(r'namespace\\s+[\'"]', source):
+                  if "namespace" in source:
                       continue
                   manifest = gradle_file.parent / "src" / "main" / "AndroidManifest.xml"
                   if not manifest.exists():
                       continue
                   xml = manifest.read_text(encoding="utf-8")
-                  match = re.search(r'package=["\']([^"\']+)["\']', xml)
+                  match = re.search(r'package="([^"]+)"', xml)
                   if not match:
                       continue
                   namespace = match.group(1)
-                  updated, count = re.subn(r'(android\\s*\\{)', r'\\1\\n    namespace "' + namespace + '"', source, count=1)
+                  updated, count = re.subn(r'(android\s*\{)', r'\1\n    namespace "' + namespace + '"', source, count=1)
                   if count:
                       gradle_file.write_text(updated, encoding="utf-8")
                       patched.append(f"{gradle_file.parent.parent.name}: {namespace}")
           print("Patched legacy Android plugin namespaces:")
-          print("\\n".join(patched) if patched else "No legacy plugins required patching")
+          print("\n".join(patched) if patched else "No legacy plugins required patching")
           PY
 
       - name: Build release APK
