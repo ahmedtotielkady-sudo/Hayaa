@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:crypto/crypto.dart';
+import 'package:bcrypt/bcrypt.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -100,8 +100,8 @@ class LocalStore {
     return base64UrlEncode(bytes).replaceAll('=', '');
   }
 
-  String _passwordHash(String salt, String password) {
-    return sha256.convert(utf8.encode('$salt:$password')).toString();
+  String _passwordHash(String password) {
+    return BCrypt.hashpw(password, BCrypt.gensalt());
   }
 
   /// Creates a local account. Phone number is the unique login identifier.
@@ -122,7 +122,6 @@ class LocalStore {
 
     final db = await database;
     final uid = _newId();
-    final salt = _newSalt();
     final now = DateTime.now().toUtc().toIso8601String();
 
     try {
@@ -130,8 +129,8 @@ class LocalStore {
         'uid': uid,
         'phone': normalizedPhone,
         'name': name.trim(),
-        'password_salt': salt,
-        'password_hash': _passwordHash(salt, password),
+        'password_salt': '',
+        'password_hash': _passwordHash(password),
         'photo_path': photoPath,
         'gender': gender,
         'birthdate': birthdate,
@@ -163,9 +162,8 @@ class LocalStore {
     if (rows.isEmpty) return null;
 
     final user = Map<String, Object?>.from(rows.first);
-    final salt = user['password_salt']! as String;
     final expected = user['password_hash']! as String;
-    if (_passwordHash(salt, password) != expected) return null;
+    if (!BCrypt.checkpw(password, expected)) return null;
 
     await saveSession(user['uid']! as String);
     await db.update(
