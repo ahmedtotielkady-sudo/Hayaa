@@ -1,4 +1,4 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import '../../../../core/Utils/local_store.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/Utils/app_colors.dart';
@@ -100,10 +100,14 @@ class _LoginViewBodyState extends State<LoginViewBody> {
                             formkey.currentState!.save();
                             setState(() { _loading = true; });
                             try {
-                              await FirebaseAuth.instance.signInWithEmailAndPassword(
-                                email: phoneNum,
+                              final user = await LocalStore.instance.authenticate(
+                                phone: phoneNum,
                                 password: password,
                               );
+                              if (!mounted) return;
+                              if (user == null) {
+                                throw StateError('رقم الهاتف أو كلمة المرور غير صحيحة');
+                              }
                               Navigator.pushReplacementNamed(context, HomeView.id);
                             } catch (e) {
                               setState(() { _loading = false; });
