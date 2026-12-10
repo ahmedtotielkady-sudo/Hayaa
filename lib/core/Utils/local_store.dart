@@ -319,7 +319,7 @@ class LocalStore {
   Future<void> updateUser(String uid, Map<String, Object?> values) async {
     const allowed = {
       'name', 'photo_path', 'gender', 'birthdate', 'country', 'bio',
-      'coins', 'diamonds', 'vip', 'level', 'exp', 'seen_at',
+      'coins', 'diamonds', 'vip', 'level', 'exp', 'exp2', 'seen_at',
     };
     final safeValues = Map<String, Object?>.fromEntries(
       values.entries.where((entry) => allowed.contains(entry.key)),
@@ -466,6 +466,12 @@ class LocalStore {
     }
     final db = await database;
     return db.transaction((txn) async {
+      final roomRows = await txn.query('rooms', columns: ['room_id'], where: 'room_id = ?', whereArgs: [roomId], limit: 1);
+      if (roomRows.isEmpty) throw StateError('Room was not found.');
+      final giftRows = await txn.query('gifts', columns: ['price_coins'], where: 'gift_id = ? AND enabled = 1', whereArgs: [giftId], limit: 1);
+      if (giftRows.isEmpty) throw StateError('Gift is not available in the local catalog.');
+      final catalogPrice = (giftRows.first['price_coins'] as num).toInt();
+      if (catalogPrice != priceCoins) throw StateError('Gift price does not match the local catalog.');
       final senderRows = await txn.query(
         'users',
         columns: ['coins', 'exp'],
