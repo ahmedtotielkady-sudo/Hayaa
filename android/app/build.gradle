@@ -48,3 +48,5 @@ dependencies {
     implementation "com.google.firebase:firebase-auth"
     implementation "com.google.android.gms:play-services-safetynet:18.0.1"
 }
+
+// CI rebuild trigger after correcting Flutter version metadata.
