@@ -1,11 +1,10 @@
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:zego_uikit/zego_uikit.dart';
 import 'core/Utils/app_routes.dart';
+import 'core/Utils/local_store.dart';
 import 'features/splash/views/splash_view.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -58,15 +57,20 @@ class _MyApp extends State<MyApp>with WidgetsBindingObserver{
     super.dispose();
   }
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
-    final userDoc = FirebaseFirestore.instance.collection("user").doc(uid);
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
-      userDoc.update({"seen": FieldValue.serverTimestamp()});
-    } else if (state == AppLifecycleState.resumed) {
-      userDoc.update({"seen": "online"});
+  Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
+    if (state != AppLifecycleState.paused &&
+        state != AppLifecycleState.inactive &&
+        state != AppLifecycleState.resumed) {
+      return;
     }
+    final user = await LocalStore.instance.currentUser();
+    final uid = user?['uid']?.toString();
+    if (uid == null || uid.isEmpty) return;
+    await LocalStore.instance.updateUser(uid, {
+      'seen_at': state == AppLifecycleState.resumed
+          ? 'online'
+          : DateTime.now().toUtc().toIso8601String(),
+    });
   }
   @override
   Widget build(BuildContext context) {
