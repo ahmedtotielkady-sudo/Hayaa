@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/local-data-keep-zego
   pull_request:
     branches:
       - main
