@@ -11,7 +11,7 @@ class SupabaseHelper {
     final fileName = '${DateTime.now().millisecondsSinceEpoch}.jpg';
     final path = '$bucketName/$fileName';
 
-    final uri = Uri.parse('$supabaseUrl/storage/v1/object/$pa0th');
+    final uri = Uri.parse('$supabaseUrl/storage/v1/object/$path');
 
     final response = await http.post(
       uri,
@@ -20,7 +20,7 @@ class SupabaseHelper {
         'Content-Type': 'image/jpeg',
       },
       body: await imageFile.readAsBytes(),
-    )
+    );
     if (response.statusCode == 200 || response.statusCode == 201) {
       final publicUrl = '$supabaseUrl/storage/v1/object/public/$path';
       print('✅ رُفعت الصورة: $publicUrl');
