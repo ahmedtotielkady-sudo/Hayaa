@@ -89,6 +89,7 @@ class _LoginViewBodyState extends State<LoginViewBody> {
                         fieldIcon: const Icon(Icons.verified_user_outlined),
                         fielldRatio: 0.8,
                         hintText: "كلمة المرور".tr(args: ['كلمة المرور']),
+                        obscureText: true,
                         onSaved: (value) { password = value!; },
                       ),
                       const SizedBox(height: 30),
